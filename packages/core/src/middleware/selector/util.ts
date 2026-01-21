@@ -285,20 +285,15 @@ export function resizeElement(
     } else if (
       ['resize-top-left', 'resize-top-right', 'resize-bottom-left', 'resize-bottom-right'].includes(resizeType)
     ) {
-      {
-        // const maxDist = Math.max(Math.abs(moveX), Math.abs(moveY));
-        const maxDist = Math.abs(moveX);
-        moveX = (moveX >= 0 ? 1 : -1) * maxDist;
-        const moveYLeng = (maxDist / elem.w) * elem.h;
-        if (resizeType === 'resize-top-left' || resizeType === 'resize-bottom-right') {
-          moveY = moveX > 0 ? moveYLeng : -moveYLeng;
-        } else if (resizeType === 'resize-top-right' || resizeType === 'resize-bottom-left') {
-          moveY = moveX > 0 ? -moveYLeng : moveYLeng;
-        }
-      }
+      { 
+    // 恢复原来的逻辑，使用Math.max来决定是基于moveX还是moveY来调整大小
+    const maxDist = Math.max(Math.abs(moveX), Math.abs(moveY));
+    moveX = (moveX >= 0 ? 1 : -1) * maxDist;
+    moveY = ((moveY >= 0 ? 1 : -1) * maxDist / elem.w) * elem.h;
+  }
 
       {
-        moveHorizontalDist = Math.abs(moveHorizontalDist);
+        // 保留moveHorizontalDist的原始符号，不要无条件取绝对值
         moveVerticalDist = (moveHorizontalDist / elem.w) * elem.h;
 
         // // const maxDist = Math.max(Math.abs(moveHorizontalDist), Math.abs(moveVerticalDist));
