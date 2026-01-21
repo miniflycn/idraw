@@ -124,7 +124,31 @@ export function getPointTarget(
     selectedElementController
   } = opts;
 
-  // resize
+  // 先检查是否在组内元素上
+  if (groupQueue && Array.isArray(groupQueue) && groupQueue.length > 0) {
+    const lastGroup = groupQueue[groupQueue.length - 1];
+    if (lastGroup?.detail?.children && Array.isArray(lastGroup?.detail?.children)) {
+      for (let i = lastGroup.detail.children.length - 1; i >= 0; i--) {
+        const child = lastGroup.detail.children[i];
+        const vertexes = calcElementVertexesInGroup(child, { groupQueue });
+        if (vertexes && isPointInViewActiveVertexes(p, { ctx, vertexes, viewScaleInfo, viewSizeInfo })) {
+          // 如果已经选中了该元素，优先设置为拖拽而不是调整大小
+          if (selectedElements?.length === 1 && selectedElements[0].uuid === child.uuid) {
+            target.type = 'over-element';
+          } else if (!target.type) {
+            target.type = 'over-element';
+          }
+          target.groupQueue = groupQueue;
+          target.elements = [child];
+          // 不要立即返回，继续检查是否在resize控制器上
+          break;
+        }
+      }
+    }
+    // 不要在组内元素检查失败后直接返回，继续执行后续检查
+  }
+
+  // resize - 检查调整大小控制器，即使已经识别为元素内部点击也需要检查
   if (selectedElementController) {
     const { left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight, rotate } = selectedElementController;
     const ctrls = [left, right, top, bottom, topLeft, topRight, bottomLeft, bottomRight];
@@ -132,48 +156,49 @@ export function getPointTarget(
       ctrls.push(rotate);
     }
     for (let i = 0; i < ctrls.length; i++) {
-      const ctrl = ctrls[i];
-      if (isPointInViewActiveVertexes(p, { ctx, vertexes: ctrl.vertexes, viewSizeInfo, viewScaleInfo })) {
-        target.type = `resize-${ctrl.type}` as PointTargetType;
-        if (selectedElements && selectedElements?.length > 0) {
-          target.groupQueue = groupQueue || [];
-          target.elements = [selectedElements[0]];
-        }
-        break;
-      }
-    }
-  }
-
-  // in group
-  if (groupQueue && Array.isArray(groupQueue) && groupQueue.length > 0) {
-    // return target;
-    const lastGroup = groupQueue[groupQueue.length - 1];
-    if (lastGroup?.detail?.children && Array.isArray(lastGroup?.detail?.children)) {
-      for (let i = lastGroup.detail.children.length - 1; i >= 0; i--) {
-        const child = lastGroup.detail.children[i];
-        // if (child?.operations?.invisible === true) {
-        //   continue;
-        // }
-        const vertexes = calcElementVertexesInGroup(child, { groupQueue });
-        if (vertexes && isPointInViewActiveVertexes(p, { ctx, vertexes, viewScaleInfo, viewSizeInfo })) {
-          if (!target.type) {
-            target.type = 'over-element';
+        const ctrl = ctrls[i];
+        if (isPointInViewActiveVertexes(p, { ctx, vertexes: ctrl.vertexes, viewSizeInfo, viewScaleInfo })) {
+          // 检查鼠标是否同时在选中的元素上
+          if (selectedElements?.length === 1) {
+            const selectedElem = selectedElements[0];
+            let isOverSelectedElem = false;
+            
+            // 直接使用计算器检查，无需手动计算顶点
+            if (data) {
+              const { element } = calculator.getPointElement(p as Point, { data, viewScaleInfo, viewSizeInfo });
+              isOverSelectedElem = element?.uuid === selectedElem.uuid;
+            }
+          
+            if (isOverSelectedElem) {
+              // 如果鼠标同时在选中的元素上，优先处理为拖拽操作
+              target.type = 'over-element';
+              target.groupQueue = groupQueue || [];
+              target.elements = [selectedElem];
+            } else {
+              target.type = `resize-${ctrl.type}` as PointTargetType;
+              if (selectedElements && selectedElements?.length > 0) {
+                target.groupQueue = groupQueue || [];
+                target.elements = [selectedElements[0]];
+              }
+            }
+          } else {
+            target.type = `resize-${ctrl.type}` as PointTargetType;
+            if (selectedElements && selectedElements?.length > 0) {
+              target.groupQueue = groupQueue || [];
+              target.elements = [selectedElements[0]];
+            }
           }
-          target.groupQueue = groupQueue;
-          target.elements = [child];
-          return target;
+          break;
         }
-      }
     }
-    return target;
   }
 
   if (target.type !== null) {
     return target;
   }
 
-  // list area
-  if (areaSize && Array.isArray(selectedElements) && selectedElements?.length > 1) {
+  // list area - 只有在没有识别为其他操作类型时才检查
+  if (!target.type && areaSize && Array.isArray(selectedElements) && selectedElements?.length > 1) {
     const { x, y, w, h } = areaSize;
     if (p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h) {
       target.type = 'list-area';
@@ -182,8 +207,8 @@ export function getPointTarget(
     }
   }
 
-  // over-element
-  if (data) {
+  // over-element - 只有在没有识别为其他操作类型时才检查
+  if (!target.type && data) {
     const { index, element } = calculator.getPointElement(p as Point, { data, viewScaleInfo, viewSizeInfo });
     if (index >= 0 && element && element?.operations?.invisible !== true) {
       target.elements = [element];
